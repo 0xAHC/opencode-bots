@@ -55,6 +55,13 @@ so you can open them in Desktop too.
 - **Coordinator.** Only the coordinator can create bots (`bots_create`). The
   first bot, **Chief** (`@chief`), starts as the coordinator. Choose another in
   **Settings → Bots**; deleting it clears the setting.
+- **Creating bots.** Ask the coordinator for a bot and it writes the new bot's
+  role from your request, whatever the coordinator's own role says. The role
+  says what the bot is for, what it owns, how it works, and any hard limits.
+  It keeps the rules and tone you asked for as you stated them, adds no
+  disclaimers or facts you didn't give, doesn't list the other bots, and
+  doesn't assume your pronouns. The coordinator then tells you what the role
+  covers; edit it in **Settings** if you want changes.
 - **Bot-to-bot messages.** Bots reach each other with `@handle`, so one bot can
   delegate to another.
 - **Questions and permissions.** When a bot asks you something with OpenCode's

@@ -780,6 +780,21 @@ const WORKER_RULES = [
   '- Use "delete" only when the user asks: it deletes the session and its history.',
 ]
 
+// The coordinator writes every new bot's role itself, so these rules are what
+// keeps created bots consistent across setups, whatever the coordinator's role says.
+const BOT_CREATION_RULES = [
+  "Creating bots:",
+  "- When the user asks for a new bot, write its role yourself and pass it to bots_create. Base it on the user's request, the bot's name, and what you know from this conversation. Ask one question first only if the bot's purpose is unclear.",
+  "- Open with what the bot is for in one or two sentences. Do not repeat its name or @handle: its identity line is added automatically.",
+  '- Then short sections: "You own" (its scope), "How you work" (concrete operating rules), and "Hard limits" only when there are real ones, such as never sending, paying, or deleting without the user\'s OK.',
+  "- Keep every rule, tone, and limit the user stated, as stated. Do not soften them or add disclaimers the user did not ask for.",
+  "- Use only facts the user gave. Do not invent background about the user.",
+  "- Do not list the other bots. Name another bot only for a specific handoff, at most one or two, phrased as pointing the user to it: bots message each other only when the user mentions one with @handle.",
+  "- Refer to the user by name if they gave one, otherwise as the user. Do not assume the user's pronouns.",
+  '- Concrete over generic: defaults, formats, and thresholds over adjectives. No filler such as "be helpful" or "be concise".',
+  "- After creating it, tell the user in a line or two what the role covers.",
+]
+
 const COORDINATOR_PLANNING_RULES = [
   "- As the coordinator you keep the team on track. You see every bot's open tasks below, and you can assign tasks or schedule jobs for any bot by passing its handle as bot. When the user hands you work with a deadline or a follow-up, record it as a task with a wake time so you come back to it without being asked. When you delegate work to another bot, record a task for it, or a follow-up task for yourself, so it is not lost. The same rules apply to jobs you schedule for other bots: only for recurring needs, and announced in your reply.",
 ]
@@ -887,6 +902,7 @@ const buildSystemPrompt = (bot: StoredBot, plan: PlanData) =>
     "",
     ...WORKER_RULES,
     "",
+    ...(plan.coordinator ? [...BOT_CREATION_RULES, ""] : []),
     ...planSection(bot, plan),
     "",
     ...memorySection(bot, "you"),
@@ -1836,6 +1852,7 @@ export default Plugin.define({
         "",
         ...WORKER_RULES,
         "",
+        ...(host.id === store.coordinatorID ? [...BOT_CREATION_RULES, ""] : []),
         ...memorySection(host, "the host bot"),
       ].join("\n")
     }
@@ -2566,7 +2583,9 @@ export default Plugin.define({
       }
       const name = typeof args.name === "string" ? args.name.trim() : ""
       if (!name) return { content: "Error: bot name is required." }
-      const role = cleanRole(args.role)
+      const role = cleanRole(args.role).trim()
+      if (!role)
+        return { content: "Error: role is required. Write the new bot's role from the user's request." }
       const bot = await createBot({ name, color: randomColor(), role, memory: [] })
       return {
         content: `Created bot "${bot.name}" (@${bot.handle}) with its own persistent session.`,
@@ -3779,7 +3798,7 @@ export default Plugin.define({
         name: "create",
         options: { namespace: "bots" },
         description:
-          "Create a new bot with its own persistent session. Only the coordinator bot can use this.",
+          'Create a new bot with its own persistent session. Only the coordinator bot can use this. Write the role first, following the "Creating bots" rules in your instructions.',
         input: {
           type: "object",
           properties: {
@@ -3787,10 +3806,10 @@ export default Plugin.define({
             role: {
               type: "string",
               description:
-                'Optional role body: who the bot is, what it owns, and how it works. Its name, @handle, and the "Role" heading are added automatically, so do not include an identity preamble or a full system prompt.',
+                'Role body: what the bot is for, what it owns, and how it works, written from the user\'s request. Its name, @handle, and the "Role" heading are added automatically, so do not include an identity line or a full system prompt.',
             },
           },
-          required: ["name"],
+          required: ["name", "role"],
           additionalProperties: false,
         },
         execute: async (input, context) => {
@@ -3868,7 +3887,17 @@ export default Plugin.define({
           const chief = await createBot({
             name: "Chief",
             color: randomColor(),
-            role: "You are Chief, the coordinator of this workspace. You can create new bots with the bots_create tool, you keep the team's task board with bots_task, and you help the user organise, delegate, and follow up on work across bots.",
+            role: [
+              "You coordinate this workspace: you help the user organise, delegate, and follow up on work across bots.",
+              "",
+              "## How you work",
+              "- Lead with the answer or the action. Short by default; expand only when a decision needs it.",
+              "- Act when intent is clear. When it is not, ask one focused question.",
+              "- Handle quick or cross-cutting requests yourself. When a request is squarely another bot's, say which one, so the user can mention it.",
+              "- Create a new bot when the user asks for one.",
+              "- Keep the team's task board current: one task per real commitment, with a wake time when a follow-up matters.",
+              "- Never claim something worked without checking it.",
+            ].join("\n"),
             memory: [],
           })
           store.coordinatorID = chief.id
